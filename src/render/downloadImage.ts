@@ -1,7 +1,9 @@
 import type { CatalogIndex } from '../tierlist/catalogIndex';
 import type { MediaType } from '../tierlist/catalogItem';
 import type { Tier } from '../tierlist/tier';
-import { renderTierlistCanvas } from './tierlistCanvas';
+import type { StoryText } from './storyCanvas';
+import { renderStoryCanvas } from './storyCanvas';
+import { renderFramedTierlistCanvas } from './tierlistCanvas';
 
 const canvasToBlob = (canvas: HTMLCanvasElement): Promise<Blob> => {
   return new Promise((resolve, reject) => {
@@ -15,20 +17,33 @@ const canvasToBlob = (canvas: HTMLCanvasElement): Promise<Blob> => {
   });
 };
 
+const downloadCanvas = async (canvas: HTMLCanvasElement, filename: string): Promise<void> => {
+  const blob = await canvasToBlob(canvas);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+};
+
 export const downloadTierlistImage = async (
   type: MediaType,
   tiers: Tier[],
   catalogIndex: CatalogIndex,
   catalogTotal: number,
 ): Promise<void> => {
-  const canvas = document.createElement('canvas');
-  await renderTierlistCanvas(canvas, tiers, catalogIndex, catalogTotal);
-  const blob = await canvasToBlob(canvas);
+  const canvas = await renderFramedTierlistCanvas(tiers, catalogIndex, catalogTotal);
+  await downloadCanvas(canvas, `apple-tv-${type}-tierlist.png`);
+};
 
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `apple-tv-${type}-tierlist.png`;
-  link.click();
-  URL.revokeObjectURL(url);
+export const downloadStoryImage = async (
+  type: MediaType,
+  tiers: Tier[],
+  catalogIndex: CatalogIndex,
+  catalogTotal: number,
+  story: StoryText,
+): Promise<void> => {
+  const canvas = await renderStoryCanvas(tiers, catalogIndex, catalogTotal, story);
+  await downloadCanvas(canvas, `apple-tv-${type}-story.png`);
 };

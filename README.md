@@ -22,8 +22,10 @@ you can search and drop a title into a tier in a couple of clicks.
 - Everything is saved to `localStorage`. Nothing leaves your browser unless you choose to share it.
 - A compact share code lets you back up your tier list or hand it to someone else, no server
   involved.
-- Download the current tier list as a PNG, from the UI or from a script (see [AGENTS.md](AGENTS.md)
-  for driving it headlessly).
+- Download the current tier list as a 3:4 PNG, ready to post on X without cropping, from the UI or
+  from a script (see [AGENTS.md](AGENTS.md) for driving it headlessly).
+- Render a 1080x1920 Instagram story with an intro, the title in its poster's color, the list sized
+  to the story with that poster enlarged, and an opinion, from the agent API or the render script.
 
 ## Getting started
 

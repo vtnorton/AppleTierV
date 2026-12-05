@@ -4,7 +4,8 @@ import { loadCustomItems } from '../tierlist/customItemsStorage';
 import { decodeShareCode, encodeShareCode } from '../tierlist/shareCode';
 import { addItemToTier, moveItemToAdjacentTier, moveItemToTier, removeItem } from '../tierlist/tierlistActions';
 import { loadTierlistState, saveTierlistState } from '../tierlist/tierlistStorage';
-import { downloadTierlistImage } from '../render/downloadImage';
+import { downloadStoryImage, downloadTierlistImage } from '../render/downloadImage';
+import type { StoryText } from '../render/storyCanvas';
 
 type MoveDirection = 'up' | 'down';
 
@@ -16,6 +17,7 @@ export type TierlistAgentApi = {
   exportState: () => string;
   importState: (code: string) => void;
   downloadImage: () => Promise<void>;
+  downloadStoryImage: (story: StoryText) => Promise<void>;
 };
 
 declare global {
@@ -52,6 +54,11 @@ export const installAgentApi = (type: MediaType, builtInCatalog: CatalogItem[]):
       const state = loadTierlistState();
       const catalog = currentCatalog();
       await downloadTierlistImage(type, state[type], buildCatalogIndex(catalog), catalog.length);
+    },
+    downloadStoryImage: async (story) => {
+      const state = loadTierlistState();
+      const catalog = currentCatalog();
+      await downloadStoryImage(type, state[type], buildCatalogIndex(catalog), catalog.length, story);
     },
   };
 };

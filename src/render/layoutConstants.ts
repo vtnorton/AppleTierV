@@ -12,4 +12,5 @@ export const COLORS = {
   barFill: '#63ca78',
   barText: '#ffffff',
   labelText: '#ffffff',
+  storyText: '#ffffff',
 };

@@ -3,46 +3,19 @@ import type { CatalogIndex } from '../tierlist/catalogIndex';
 import { findCatalogItem } from '../tierlist/catalogIndex';
 import { countWatched } from '../tierlist/progress';
 import type { Tier } from '../tierlist/tier';
-import { BAR_H, CARD_W, COLORS, LABEL_W, MIN_COLS, ROW_H } from './layoutConstants';
+import { createDrawingSurface, loadImage, wrapTextLines } from './canvasUtils';
+import { BAR_H, CARD_W, COLORS, LABEL_W, ROW_H } from './layoutConstants';
+import type { TierBand, TierlistLayout } from './tierlistLayout';
+import { SHARE_RATIO, cardCell, frameAtShareRatio, planTierlistLayout } from './tierlistLayout';
 
-const loadImage = (src: string): Promise<HTMLImageElement> => {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.crossOrigin = 'anonymous';
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`Failed to load image: ${src}`));
-    image.src = src;
-  });
-};
-
-const wrapLabelLines = (context: CanvasRenderingContext2D, text: string, maxWidth: number): string[] => {
-  const words = text.toUpperCase().split(' ');
-  const lines: string[] = [];
-  let current = '';
-
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (context.measureText(candidate).width <= maxWidth || !current) {
-      current = candidate;
-    } else {
-      lines.push(current);
-      current = word;
-    }
-  }
-  if (current) {
-    lines.push(current);
-  }
-  return lines;
-};
-
-const drawTierLabel = (context: CanvasRenderingContext2D, tier: Tier, y: number): void => {
+const drawTierLabel = (context: CanvasRenderingContext2D, band: TierBand): void => {
   context.font = 'bold 42px Arial, Helvetica, sans-serif';
   context.fillStyle = COLORS.labelText;
   context.textBaseline = 'alphabetic';
 
-  const lines = wrapLabelLines(context, tier.name, LABEL_W - 36);
+  const lines = wrapTextLines(context, band.tier.name.toUpperCase(), LABEL_W - 36);
   const lineHeight = 48;
-  const startY = y + (ROW_H - lineHeight * lines.length) / 2 + lineHeight * 0.75;
+  const startY = band.top + (band.height - lineHeight * lines.length) / 2 + lineHeight * 0.75;
 
   lines.forEach((line, index) => {
     const width = context.measureText(line).width;
@@ -63,6 +36,35 @@ const drawPosterCover = (context: CanvasRenderingContext2D, image: HTMLImageElem
   );
 };
 
+const drawTierBand = async (
+  context: CanvasRenderingContext2D,
+  band: TierBand,
+  columns: number,
+  width: number,
+  catalogIndex: CatalogIndex,
+): Promise<void> => {
+  context.fillStyle = band.tier.color;
+  context.fillRect(0, band.top, LABEL_W, band.height);
+  context.fillStyle = COLORS.cardsBackground;
+  context.fillRect(LABEL_W, band.top, width - LABEL_W, band.height);
+  drawTierLabel(context, band);
+
+  for (const [index, itemId] of band.tier.itemIds.entries()) {
+    const cell = cardCell(index, columns);
+    const x = LABEL_W + cell.column * CARD_W;
+    const y = band.top + cell.line * ROW_H;
+    context.fillStyle = COLORS.cardBackground;
+    context.fillRect(x, y, CARD_W, ROW_H);
+
+    const item = findCatalogItem(catalogIndex, itemId);
+    if (!item) {
+      continue;
+    }
+    const image = await loadImage(catalogPosterUrl(item));
+    drawPosterCover(context, image, x, y);
+  }
+};
+
 const drawProgressBar = (context: CanvasRenderingContext2D, watched: number, total: number, y: number, width: number): void => {
   const ratio = total > 0 ? watched / total : 0;
   const label = `${watched} / ${total}  (${(ratio * 100).toFixed(2)}%)`;
@@ -80,48 +82,36 @@ const drawProgressBar = (context: CanvasRenderingContext2D, watched: number, tot
 };
 
 export const renderTierlistCanvas = async (
-  canvas: HTMLCanvasElement,
   tiers: Tier[],
   catalogIndex: CatalogIndex,
   catalogTotal: number,
-): Promise<void> => {
-  const maxItemsInARow = tiers.reduce((max, tier) => Math.max(max, tier.itemIds.length), 0);
-  const cols = Math.max(MIN_COLS, maxItemsInARow);
-  const width = LABEL_W + CARD_W * cols;
-  const height = ROW_H * tiers.length + BAR_H;
-
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  if (!context) {
-    throw new Error('Canvas 2D context is unavailable');
-  }
+  layout: TierlistLayout,
+): Promise<HTMLCanvasElement> => {
+  const { canvas, context } = createDrawingSurface(layout.width, layout.height);
 
   context.fillStyle = COLORS.background;
-  context.fillRect(0, 0, width, height);
+  context.fillRect(0, 0, layout.width, layout.height);
 
-  for (const [rowIndex, tier] of tiers.entries()) {
-    const y = rowIndex * ROW_H;
-
-    context.fillStyle = tier.color;
-    context.fillRect(0, y, LABEL_W, ROW_H);
-    context.fillStyle = COLORS.cardsBackground;
-    context.fillRect(LABEL_W, y, width - LABEL_W, ROW_H);
-    drawTierLabel(context, tier, y);
-
-    for (const [columnIndex, itemId] of tier.itemIds.entries()) {
-      const x = LABEL_W + columnIndex * CARD_W;
-      context.fillStyle = COLORS.cardBackground;
-      context.fillRect(x, y, CARD_W, ROW_H);
-
-      const item = findCatalogItem(catalogIndex, itemId);
-      if (!item) {
-        continue;
-      }
-      const image = await loadImage(catalogPosterUrl(item));
-      drawPosterCover(context, image, x, y);
-    }
+  for (const band of layout.bands) {
+    await drawTierBand(context, band, layout.columns, layout.width, catalogIndex);
   }
 
-  drawProgressBar(context, countWatched(tiers), catalogTotal, ROW_H * tiers.length, width);
+  drawProgressBar(context, countWatched(tiers), catalogTotal, layout.barTop, layout.width);
+  return canvas;
+};
+
+export const renderFramedTierlistCanvas = async (
+  tiers: Tier[],
+  catalogIndex: CatalogIndex,
+  catalogTotal: number,
+): Promise<HTMLCanvasElement> => {
+  const layout = planTierlistLayout(tiers, SHARE_RATIO);
+  const list = await renderTierlistCanvas(tiers, catalogIndex, catalogTotal, layout);
+  const frame = frameAtShareRatio(list.width, list.height);
+  const { canvas, context } = createDrawingSurface(frame.width, frame.height);
+
+  context.fillStyle = COLORS.background;
+  context.fillRect(0, 0, frame.width, frame.height);
+  context.drawImage(list, frame.offsetX, frame.offsetY);
+  return canvas;
 };

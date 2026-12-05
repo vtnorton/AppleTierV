@@ -1,4 +1,11 @@
+import { readFile } from 'node:fs/promises';
+import type { Download } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+
+const pngSize = async (download: Download): Promise<{ width: number; height: number }> => {
+  const bytes = await readFile(await download.path());
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+};
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/series.html');
@@ -72,9 +79,21 @@ test('exporting and importing a share code round-trips the state', async ({ page
   expect(reimported).toBe(code);
 });
 
-test('downloading the tierlist saves a PNG', async ({ page }) => {
+test('downloading the tierlist saves a 3:4 PNG', async ({ page }) => {
   const downloadPromise = page.waitForEvent('download');
   await page.locator('button', { hasText: 'Download PNG' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('apple-tv-series-tierlist.png');
+
+  const size = await pngSize(download);
+  expect(size.width * 4).toBe(size.height * 3);
+});
+
+test('the agent API renders a 1080x1920 story PNG', async ({ page }) => {
+  const story = { intro: 'Ranqueando todas as séries do Apple TV+', title: 'Severance', opinion: 'Direto pro topo.' };
+  const downloadPromise = page.waitForEvent('download');
+  await page.evaluate((text) => window.Tierlist.downloadStoryImage(text), story);
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('apple-tv-series-story.png');
+  expect(await pngSize(download)).toEqual({ width: 1080, height: 1920 });
 });
